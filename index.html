@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Modeller</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#0b0b0d;color:#e8e6e1;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+  header{height:52px;display:flex;align-items:center;gap:16px;padding:0 16px;background:#111114;border-bottom:1px solid #222}
+  h1{font-size:15px;font-weight:600;letter-spacing:.04em;white-space:nowrap}
+  nav{display:flex;gap:6px;overflow-x:auto}
+  nav button{font:inherit;font-size:13px;color:#bdb9b0;background:#1b1b1f;border:1px solid #2a2a30;border-radius:999px;padding:7px 14px;cursor:pointer;white-space:nowrap;transition:.15s}
+  nav button:hover{color:#fff;border-color:#444}
+  nav button.on{color:#111;background:#e8e6e1;border-color:#e8e6e1}
+  iframe{display:block;width:100%;height:calc(100% - 52px);border:0;background:#000}
+  @media (max-width:520px){h1{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>3D Modeller</h1>
+  <nav id="nav"></nav>
+</header>
+<iframe id="view" title="3D model" allow="fullscreen"></iframe>
+<script>
+  const models = [
+    { id: "nikon-d7100", name: "Nikon D7100" },
+    { id: "nikon-d50",   name: "Nikon D50" },
+    { id: "orvik-ov6",   name: "ORVIK OV-6" }
+  ];
+  const nav = document.getElementById("nav");
+  const view = document.getElementById("view");
+  function show(id) {
+    const m = models.find(x => x.id === id) || models[0];
+    // Only one model is loaded at a time to keep GPU load low.
+    if (!view.src.endsWith("models/" + m.id + ".html")) view.src = "models/" + m.id + ".html";
+    [...nav.children].forEach(b => b.classList.toggle("on", b.dataset.id === m.id));
+    if (location.hash.slice(1) !== m.id) history.replaceState(null, "", "#" + m.id);
+    document.title = m.name + " · 3D Modeller";
+  }
+  models.forEach(m => {
+    const b = document.createElement("button");
+    b.textContent = m.name; b.dataset.id = m.id;
+    b.onclick = () => { show(m.id); view.focus(); };
+    nav.appendChild(b);
+  });
+  addEventListener("hashchange", () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
+</body>
+</html>
