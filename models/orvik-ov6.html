@@ -5400,7 +5400,7 @@ function bakeAO() {
 }
 
 // ---- view: free rotation, pan, zoom -----------------------------------------
-// Rotation is a plain "grab and turn": the surface follows the pointer 1:1 and stops when the pointer stops.
+// Rotation works like a turntable (see spin below).
 const BASE = 430;                         // camera distance at zoom 1
 const ZMIN = 0.42, ZMAX = 8;              // beyond the closest approach the lens "zooms" instead of moving in
 const GRAB = 55;                          // mm of surface travel per radian: how tightly the model tracks the pointer
@@ -5423,12 +5423,15 @@ function applyView() {
   camera.updateProjectionMatrix();
   dirty = true;
 }
-function spin(dx, dy) {
-  ax.set(0, 1, 0); qv.setFromAxisAngle(ax, dx); pivot.quaternion.premultiply(qv);
-  ax.set(1, 0, 0); qv.setFromAxisAngle(ax, dy); pivot.quaternion.premultiply(qv);
-  pivot.quaternion.normalize(); dirty = true;
+// Turntable rotation (same as the Nikon viewers): horizontal drag turns about the vertical axis,
+// vertical drag tilts; no roll ever builds up. The shown pose eases toward the aimed pose.
+const aimR = { yaw: -0.52, tilt: 0.16 }, nowR = { yaw: -0.52, tilt: 0.16 }, eul = new THREE.Euler();
+function setPose() { pivot.quaternion.setFromEuler(eul.set(nowR.tilt, nowR.yaw, 0, 'XYZ')); dirty = true; }
+function spin(dx, dy) { aimR.yaw += dx; aimR.tilt += dy; lastInput = performance.now(); dirty = true; }
+function rotateBy(dx, dy) {
+  const r = el.getBoundingClientRect(), k = Math.PI / (Math.min(r.width || innerWidth, r.height || innerHeight) * 0.98 * Math.pow(zl, 0.84));
+  spin(dx * k, dy * k);
 }
-function rotateBy(dx, dy) { const k = Math.min(0.0075, Math.max(0.0011, mmPerPx() / GRAB)); spin(dx * k, dy * k); }
 function panBy(dx, dy) { const s = mmPerPx(); panX -= dx * s; panY += dy * s; home = false; applyView(); }
 function zoomAbout(f, cx, cy) {           // keep the point under (cx, cy) where it is
   const s0 = mmPerPx(), wx = panX + cx * s0, wy = panY - cy * s0;
@@ -5516,6 +5519,13 @@ function frame() {
     if (Math.hypot(panX, panY) < 0.05 && zt === zl) { panX = panY = 0; home = false; }
     applyView();
   }
+  if (aimR.yaw !== nowR.yaw || aimR.tilt !== nowR.tilt) {
+    const a = calm ? 1 : 1 - Math.exp(-dt / 25);
+    nowR.yaw += (aimR.yaw - nowR.yaw) * a; nowR.tilt += (aimR.tilt - nowR.tilt) * a;
+    if (Math.max(Math.abs(aimR.yaw - nowR.yaw), Math.abs(aimR.tilt - nowR.tilt)) * zl < 0.00035) { nowR.yaw = aimR.yaw; nowR.tilt = aimR.tilt; }
+    else lastInput = now;
+    setPose();
+  }
   const live = now - lastInput < 220;
   let drew = false;
   if (dirty) {
@@ -5547,7 +5557,7 @@ function start() {
   resize();
   document.body.classList.add('ready');
   window.__cam = {
-    view(rx, ry, d, rz = 0) { pivot.quaternion.setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ')); if (d) { zl = zt = clampZ(BASE / d); } applyView(); frame(); },
+    view(rx, ry, d, rz = 0) { aimR.tilt = nowR.tilt = rx; aimR.yaw = nowR.yaw = ry; pivot.quaternion.setFromEuler(new THREE.Euler(rx, ry, rz, 'XYZ')); if (d) { zl = zt = clampZ(BASE / d); } applyView(); frame(); },
     look(x, y) { panX = x; panY = y; applyView(); frame(); },
     state: () => ({ q: pivot.quaternion.toArray(), zoom: zl, pan: [panX, panY], pr: renderer.getPixelRatio() }),
     renderer, scene, camera, rig, key, M,
